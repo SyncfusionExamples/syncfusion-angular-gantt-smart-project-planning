@@ -1,0 +1,799 @@
+<div class="mc-shell">
+  <!-- TOP NAVIGATION BAR -->
+  <header class="mc-topbar">
+    <div class="mc-brand" aria-label="Planwise Mission Control">
+      <span class="mc-brand-mark" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path d="M2 3.5h5v2.5H2V3.5zm0 3.75h8.5v2.5H2v-2.5zm0 3.75h12v2.5H2V11z" fill="currentColor" />
+        </svg>
+      </span>
+      <span class="mc-brand-name">planwise</span>
+      <span class="mc-brand-badge">MISSION CONTROL</span>
+    </div>
+
+    <nav class="mc-nav" aria-label="Primary workspace navigation">
+      <button
+        type="button"
+        class="mc-nav-item"
+        [class.is-active]="activeView === 'mission'"
+        (click)="setView('mission')"
+      >
+        Mission Control
+      </button>
+      <button
+        type="button"
+        class="mc-nav-item"
+        [class.is-active]="activeView === 'timeline'"
+        (click)="setView('timeline')"
+      >
+        Timeline
+      </button>
+      <button
+        type="button"
+        class="mc-nav-item"
+        [class.is-active]="activeView === 'scenarios'"
+        (click)="setView('scenarios')"
+      >
+        Scenario Studio
+        @if (simulationActive) {
+          <span class="mc-nav-pulse" aria-label="Simulation active"></span>
+        }
+      </button>
+      <button
+        type="button"
+        class="mc-nav-item"
+        [class.is-active]="activeView === 'insights'"
+        (click)="setView('insights')"
+      >
+        Insights
+      </button>
+      <button
+        type="button"
+        class="mc-nav-item"
+        [class.is-active]="activityDrawerOpen"
+        (click)="toggleActivityDrawer()"
+      >
+        Activity
+        @if (activity.length > 0) {
+          <span class="mc-nav-count">{{ activity.length }}</span>
+        }
+      </button>
+    </nav>
+
+    <div class="mc-topbar-actions">
+      <div class="mc-autosave" [title]="storageMessage">
+        <span class="mc-autosave-dot" aria-hidden="true"></span>
+        <span class="mc-autosave-text">Local sync</span>
+      </div>
+      <button
+        type="button"
+        class="mc-btn mc-btn-ghost"
+        (click)="resetProject()"
+        title="Reset schedule to original baseline"
+      >
+        Reset
+      </button>
+    </div>
+  </header>
+
+  <!-- VALIDATION ALERT -->
+  @if (problems.length) {
+    <div class="mc-alert-bar" role="alert">
+      <strong>Schedule conflict:</strong> {{ problems[0] }}
+    </div>
+  }
+
+  <!-- MAIN WORKSPACE -->
+  <div class="mc-workspace" [class.has-inspector]="selectedTask && activeView === 'timeline'">
+    <main class="mc-main">
+      <!-- ==================== VIEW 1: MISSION CONTROL ==================== -->
+      @if (activeView === 'mission') {
+        <section class="mc-view mc-mission-view" aria-label="Mission Control">
+          <!-- HERO & LAUNCH FORECAST -->
+          <div class="mc-hero-grid">
+            <div class="mc-hero-copy">
+              <div class="mc-status-row">
+                <span
+                  class="mc-status-chip"
+                  [class.is-risk]="projectHealthStatus === 'At Risk'"
+                  [class.is-critical]="projectHealthStatus === 'Critical'"
+                >
+                  <span class="mc-status-dot" aria-hidden="true"></span>
+                  {{ projectHealthStatus }}
+                </span>
+                <span class="mc-meta-sep">·</span>
+                <span class="mc-meta-text">{{ activeAnalysis?.workingDays ?? 0 }} working days total</span>
+              </div>
+
+              <h1 class="mc-hero-title">Customer Portal Launch</h1>
+              <p class="mc-hero-subtitle">
+                Track the plan. Test the risks. Protect the launch.
+              </p>
+
+              <div class="mc-hero-actions">
+                <button type="button" class="mc-btn mc-btn-primary" (click)="setView('timeline')">
+                  Open Timeline
+                </button>
+                <button type="button" class="mc-btn mc-btn-secondary" (click)="setView('scenarios')">
+                  Simulate Delay
+                </button>
+              </div>
+            </div>
+
+            <!-- LAUNCH FORECAST FOCAL POINT -->
+            <div class="mc-launch-focal" [class.is-delayed]="scheduleDelta > 0">
+              <div class="mc-launch-glow" aria-hidden="true"></div>
+              <div class="mc-launch-date-block">
+                <span class="mc-launch-month">{{ launchMonthDay.month }}</span>
+                <span class="mc-launch-day">{{ launchMonthDay.day }}</span>
+                <span class="mc-launch-year">{{ launchMonthDay.year }}</span>
+              </div>
+              <div class="mc-launch-meta">
+                <span class="mc-launch-kicker">PROJECT LAUNCH</span>
+                <span class="mc-launch-delta" [class.is-late]="scheduleDelta > 0">
+                  @if (scheduleDelta > 0) {
+                    +{{ scheduleDelta }} working {{ scheduleDelta === 1 ? 'day' : 'days' }} vs baseline
+                  } @else if (scheduleDelta < 0) {
+                    {{ scheduleDelta }} working days ahead
+                  } @else {
+                    On original baseline
+                  }
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- VARIED TELEMETRY STRIP (Not 4 equal cards) -->
+          <div class="mc-telemetry-strip" aria-label="Schedule telemetry">
+            <div class="mc-telemetry-primary">
+              <span class="mc-telemetry-label">Schedule Variance</span>
+              <div class="mc-telemetry-value-row">
+                <strong class="mc-telemetry-num" [class.is-warning]="scheduleDelta > 0">
+                  {{ scheduleDelta > 0 ? '+' : '' }}{{ scheduleDelta }}d
+                </strong>
+                <span class="mc-telemetry-sub">vs {{ baselineLaunchLabel }}</span>
+              </div>
+            </div>
+
+            <div class="mc-telemetry-divider" aria-hidden="true"></div>
+
+            <div class="mc-telemetry-compact">
+              <span class="mc-telemetry-label">Critical Tasks</span>
+              <strong class="mc-telemetry-num">
+                {{ criticalTasks.length }}<span class="mc-telemetry-denom">/{{ planTasks.length }}</span>
+              </strong>
+            </div>
+
+            <div class="mc-telemetry-divider" aria-hidden="true"></div>
+
+            <div class="mc-telemetry-compact">
+              <span class="mc-telemetry-label">Project Completion</span>
+              <div class="mc-progress-inline">
+                <strong class="mc-telemetry-num">{{ projectCompletionPercent }}%</strong>
+                <div class="mc-progress-track" aria-hidden="true">
+                  <div class="mc-progress-fill" [style.width.%]="projectCompletionPercent"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="mc-telemetry-divider" aria-hidden="true"></div>
+
+            <div class="mc-telemetry-compact">
+              <span class="mc-telemetry-label">Available Float</span>
+              <strong class="mc-telemetry-num is-cyan">{{ maxAvailableFloat }}d</strong>
+            </div>
+          </div>
+
+          <!-- PROJECT JOURNEY VISUALIZATION -->
+          <section class="mc-journey-section" aria-label="Project Journey">
+            <div class="mc-section-head">
+              <div>
+                <h2 class="mc-section-title">Project Journey</h2>
+                <p class="mc-section-desc">
+                  Click any stage to inspect its tasks in the Gantt timeline.
+                </p>
+              </div>
+              <span class="mc-journey-hint">{{ planTasks.length }} scheduled tasks</span>
+            </div>
+
+            <div class="mc-journey-track">
+              @for (stage of journeyStages; track stage.id; let last = $last) {
+                <button
+                  type="button"
+                  class="mc-stage-node"
+                  [class.is-completed]="stage.status === 'completed'"
+                  [class.is-active]="stage.status === 'active'"
+                  [class.is-upcoming]="stage.status === 'upcoming'"
+                  (click)="selectJourneyStage(stage)"
+                >
+                  <div class="mc-stage-top">
+                    <span class="mc-stage-indicator" aria-hidden="true">
+                      @if (stage.status === 'completed') {
+                        ✓
+                      } @else if (stage.status === 'active') {
+                        ●
+                      } @else {
+                        ○
+                      }
+                    </span>
+                    <span class="mc-stage-status">{{ stage.status }}</span>
+                  </div>
+                  <strong class="mc-stage-name">{{ stage.name }}</strong>
+                  <div class="mc-stage-meta">
+                    <span>{{ stage.duration }}d duration</span>
+                    <span>{{ stage.progress }}%</span>
+                  </div>
+                  <div class="mc-stage-bar" aria-hidden="true">
+                    <div class="mc-stage-bar-fill" [style.width.%]="stage.progress"></div>
+                  </div>
+                </button>
+                @if (!last) {
+                  <div
+                    class="mc-stage-connector"
+                    [class.is-completed]="stage.status === 'completed'"
+                    aria-hidden="true"
+                  ></div>
+                }
+              }
+            </div>
+          </section>
+
+          <!-- ORIGINAL VS CURRENT SCHEDULE COMPARISON -->
+          <section class="mc-comparison-section" aria-label="Original vs Current Schedule">
+            <div class="mc-section-head">
+              <h2 class="mc-section-title">Original vs Current Schedule</h2>
+            </div>
+
+            <div class="mc-comparison-board">
+              <div class="mc-comp-side">
+                <span class="mc-comp-label">Original Launch</span>
+                <strong class="mc-comp-date">{{ baselineLaunchLabel }}</strong>
+                <span class="mc-comp-sub">{{ baseline.workingDays }} working days</span>
+              </div>
+
+              <div class="mc-comp-center">
+                <div class="mc-comp-timeline" aria-hidden="true">
+                  <span class="mc-comp-dot is-origin"></span>
+                  <span class="mc-comp-line" [class.is-delayed]="scheduleDelta > 0"></span>
+                  <span class="mc-comp-dot is-current" [class.is-delayed]="scheduleDelta > 0"></span>
+                </div>
+                <span class="mc-comp-diff" [class.is-delayed]="scheduleDelta > 0">
+                  @if (scheduleDelta > 0) {
+                    +{{ scheduleDelta }} working {{ scheduleDelta === 1 ? 'day' : 'days' }}
+                  } @else if (scheduleDelta < 0) {
+                    {{ scheduleDelta }} working days
+                  } @else {
+                    0 days variance
+                  }
+                </span>
+              </div>
+
+              <div class="mc-comp-side is-right">
+                <span class="mc-comp-label">Current Forecast</span>
+                <strong class="mc-comp-date" [class.is-delayed]="scheduleDelta > 0">
+                  {{ launchLabel }}
+                </strong>
+                <span class="mc-comp-sub">{{ activeAnalysis?.workingDays ?? 0 }} working days</span>
+              </div>
+            </div>
+          </section>
+        </section>
+      }
+
+      <!-- ==================== VIEW 2: TIMELINE WORKSPACE ==================== -->
+      <section
+        class="mc-view mc-timeline-view"
+        [hidden]="activeView !== 'timeline'"
+        aria-label="Project Timeline"
+      >
+          <div class="mc-timeline-toolbar">
+            <div class="mc-timeline-title-group">
+              <h1 class="mc-view-title">Project Timeline</h1>
+              <span class="mc-timeline-badge">
+                {{ criticalTasks.length }} critical · {{ launchLabel }}
+              </span>
+            </div>
+
+            <div class="mc-toolbar-actions">
+              <div class="mc-btn-group" role="group" aria-label="Schedule overlays">
+                <button
+                  type="button"
+                  class="mc-tool-btn"
+                  [class.is-active]="showBaseline"
+                  (click)="toggleBaseline()"
+                  title="Toggle baseline comparison"
+                >
+                  Show Baseline
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="mc-gantt-surface">
+            <ejs-gantt
+              #gantt
+              [dataSource]="chartTasks"
+              [taskFields]="taskFields"
+              [columns]="columns"
+              [enableCriticalPath]="criticalPathHighlighted"
+              [renderBaseline]="showBaseline"
+              baselineColor="#64748b"
+              [splitterSettings]="splitter"
+              [timelineSettings]="timelineSettings"
+              [labelSettings]="labels"
+              [workWeek]="workWeek"
+              [allowSelection]="true"
+              [rowHeight]="50"
+              [taskbarHeight]="24"
+              height="430px"
+            ></ejs-gantt>
+          </div>
+        </section>
+
+      <!-- ==================== VIEW 3: SCENARIO STUDIO ==================== -->
+      @if (activeView === 'scenarios') {
+        <section class="mc-view mc-scenario-view" aria-label="Scenario Studio">
+          <div class="mc-scenario-split">
+            <!-- LEFT: SCENARIO CONTROLS -->
+            <div class="mc-scenario-controls">
+              <span class="mc-kicker">SCHEDULE SIMULATION STUDIO</span>
+              <h1 class="mc-view-title">What happens if we slip?</h1>
+              <p class="mc-section-desc">
+                Select any task, adjust its duration, and preview the exact downstream impact on
+                your launch date.
+              </p>
+
+              <div class="mc-form-group">
+                <label class="mc-label" for="scenario-task-select">Target Task</label>
+                <select
+                  id="scenario-task-select"
+                  class="mc-select"
+                  [value]="selectedScenarioTaskId"
+                  (change)="onScenarioTaskChange($event)"
+                >
+                  @for (task of planTasks; track task.TaskID) {
+                    <option [value]="task.TaskID" [selected]="task.TaskID === selectedScenarioTaskId">
+                      {{ task.TaskName }} ({{ task.Duration }} working days)
+                    </option>
+                  }
+                </select>
+              </div>
+
+              @if (selectedScenarioTask; as task) {
+                <div class="mc-selected-task-card">
+                  <div class="mc-selected-task-row">
+                    <span class="mc-selected-task-name">{{ task.TaskName }}</span>
+                    <span
+                      class="mc-mini-badge"
+                      [class.is-critical]="task.IsCritical"
+                    >
+                      {{ task.IsCritical ? 'Critical' : task.Slack + 'd float' }}
+                    </span>
+                  </div>
+                  <div class="mc-selected-task-meta">
+                    <span>Current: <strong>{{ task.Duration }} working days</strong></span>
+                    <span>Proposed: <strong class="is-cyan">{{ scenarioProposedDays }} working days</strong></span>
+                  </div>
+                </div>
+              }
+
+              <div class="mc-form-group">
+                <label class="mc-label" for="scenario-days-input">Proposed Duration (working days)</label>
+                <div class="mc-stepper">
+                  <button
+                    type="button"
+                    class="mc-stepper-btn"
+                    (click)="stepScenarioDays(-1)"
+                    aria-label="Decrease duration"
+                  >
+                    −
+                  </button>
+                  <input
+                    id="scenario-days-input"
+                    type="number"
+                    min="0"
+                    max="60"
+                    class="mc-stepper-input"
+                    [value]="scenarioProposedDays"
+                    (input)="onScenarioDaysInput($event)"
+                  />
+                  <button
+                    type="button"
+                    class="mc-stepper-btn"
+                    (click)="stepScenarioDays(1)"
+                    aria-label="Increase duration"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <div class="mc-form-row">
+                <div class="mc-form-group">
+                  <label class="mc-label" for="scenario-name">Scenario Name</label>
+                  <input
+                    id="scenario-name"
+                    type="text"
+                    class="mc-input"
+                    [value]="scenarioName"
+                    (input)="scenarioName = $any($event.target).value"
+                    placeholder="e.g. API integration buffer"
+                  />
+                </div>
+                <div class="mc-form-group">
+                  <label class="mc-label" for="delay-reason">Delay Reason</label>
+                  <input
+                    id="delay-reason"
+                    type="text"
+                    class="mc-input"
+                    [value]="delayReason"
+                    (input)="delayReason = $any($event.target).value"
+                    placeholder="e.g. Scope expansion"
+                  />
+                </div>
+              </div>
+
+              <div class="mc-scenario-actions">
+                <button
+                  type="button"
+                  class="mc-btn mc-btn-primary"
+                  (click)="simulateScenario()"
+                >
+                  Simulate Delay
+                </button>
+                <button
+                  type="button"
+                  class="mc-btn mc-btn-secondary"
+                  (click)="exitSimulation()"
+                >
+                  Restore Original
+                </button>
+              </div>
+            </div>
+
+            <!-- RIGHT: LIVE IMPACT VISUALIZATION -->
+            <div class="mc-scenario-impact">
+              <div class="mc-impact-header">
+                <span class="mc-kicker">LIVE IMPACT VISUALIZATION</span>
+                <span class="mc-impact-badge" [class.is-active]="simulationActive">
+                  {{ simulationActive ? 'Simulation Active' : 'Baseline Preview' }}
+                </span>
+              </div>
+
+              <div class="mc-before-after">
+                <div class="mc-ba-box">
+                  <span class="mc-ba-label">ORIGINAL</span>
+                  <strong class="mc-ba-date">{{ baselineLaunchLabel }}</strong>
+                  <span class="mc-ba-sub">{{ baseline.workingDays }} working days</span>
+                </div>
+
+                <div class="mc-ba-arrow" aria-hidden="true">→</div>
+
+                <div class="mc-ba-box is-simulated" [class.is-delayed]="scheduleDelta > 0">
+                  <span class="mc-ba-label">SIMULATED</span>
+                  <strong class="mc-ba-date">{{ launchLabel }}</strong>
+                  <span class="mc-ba-sub">{{ activeAnalysis?.workingDays ?? 0 }} working days</span>
+                </div>
+              </div>
+
+              <div class="mc-delta-callout" [class.is-delayed]="scheduleDelta > 0">
+                <span class="mc-delta-value">
+                  {{ scheduleDelta > 0 ? '+' : '' }}{{ scheduleDelta }} working
+                  {{ scheduleDelta === 1 || scheduleDelta === -1 ? 'day' : 'days' }}
+                </span>
+                <span class="mc-delta-note">
+                  @if (scheduleDelta > 0) {
+                    Launch date shifts later due to critical path dependency.
+                  } @else {
+                    Absorbed by available schedule float. Launch date protected.
+                  }
+                </span>
+              </div>
+
+              <div class="mc-affected-section">
+                <h3 class="mc-affected-title">Affected Tasks</h3>
+                @if (simulatedAffectedTasks.length) {
+                  <ul class="mc-affected-list">
+                    @for (task of simulatedAffectedTasks; track task.TaskID) {
+                      <li class="mc-affected-item">
+                        <span class="mc-affected-dot" [class.is-critical]="task.IsCritical"></span>
+                        <span class="mc-affected-name">{{ task.TaskName }}</span>
+                        <span class="mc-affected-dates">
+                          {{ formatShortDate(task.StartDate) }} – {{ formatShortDate(task.EndDate) }}
+                        </span>
+                      </li>
+                    }
+                  </ul>
+                } @else {
+                  <p class="mc-empty-note">
+                    Run "Simulate Delay" to see which downstream tasks shift.
+                  </p>
+                }
+              </div>
+            </div>
+          </div>
+        </section>
+      }
+
+      <!-- ==================== VIEW 4: SCHEDULE INSIGHTS ==================== -->
+      @if (activeView === 'insights') {
+        <section class="mc-view mc-insights-view" aria-label="Schedule Intelligence">
+          <div class="mc-insights-header">
+            <span class="mc-kicker">SCHEDULE INTELLIGENCE</span>
+            <h1 class="mc-view-title">Health, Critical Path & Float</h1>
+          </div>
+
+          <div class="mc-insights-editorial">
+            <!-- PROJECT HEALTH -->
+            <div class="mc-insight-health">
+              <div class="mc-health-ring" [class.is-risk]="projectHealthStatus === 'At Risk'" [class.is-critical]="projectHealthStatus === 'Critical'">
+                <strong class="mc-health-score">{{ projectHealthScore }}</strong>
+                <span class="mc-health-label">HEALTH</span>
+              </div>
+              <div class="mc-health-copy">
+                <h2>{{ projectHealthStatus }} Schedule</h2>
+                <p>
+                  @if (scheduleDelta > 0) {
+                    The current forecast is {{ scheduleDelta }} working days behind the original
+                    January 27, 2027 target.
+                  } @else {
+                    All critical milestones are tracking on or ahead of the original baseline.
+                  }
+                </p>
+              </div>
+            </div>
+
+            <!-- CRITICAL PATH CHAIN -->
+            <div class="mc-insight-block">
+              <h3>Critical Path Chain</h3>
+              <p class="mc-insight-sub">Zero-float tasks that directly control the launch date.</p>
+              <div class="mc-chain">
+                @for (task of criticalTasks; track task.TaskID; let last = $last) {
+                  <button
+                    type="button"
+                    class="mc-chain-node"
+                    (click)="setView('timeline'); selectTaskById(task.TaskID)"
+                  >
+                    <span class="mc-chain-name">{{ task.TaskName }}</span>
+                    <span class="mc-chain-dur">{{ task.Duration }}d</span>
+                  </button>
+                  @if (!last) {
+                    <span class="mc-chain-arrow" aria-hidden="true">→</span>
+                  }
+                }
+              </div>
+            </div>
+
+            <!-- SCHEDULE FLOAT & LAUNCH RISK -->
+            <div class="mc-insight-columns">
+              <div class="mc-insight-block">
+                <h3>Available Schedule Float</h3>
+                <p class="mc-insight-sub">Tasks that can absorb delays without moving launch.</p>
+                @if (floatTasks.length) {
+                  <ul class="mc-float-list">
+                    @for (task of floatTasks; track task.TaskID) {
+                      <li class="mc-float-item">
+                        <span>{{ task.TaskName }}</span>
+                        <strong class="is-cyan">+{{ task.Slack }}d float</strong>
+                      </li>
+                    }
+                  </ul>
+                } @else {
+                  <p class="mc-empty-note">No tasks currently have positive float.</p>
+                }
+              </div>
+
+              <div class="mc-insight-block">
+                <h3>Launch Risk & Variance</h3>
+                <p class="mc-insight-sub">Dependency-driven exposure against baseline.</p>
+                <div class="mc-risk-summary">
+                  <div class="mc-risk-row">
+                    <span>Original Baseline</span>
+                    <strong>{{ baselineLaunchLabel }}</strong>
+                  </div>
+                  <div class="mc-risk-row">
+                    <span>Current Forecast</span>
+                    <strong [class.is-warning]="scheduleDelta > 0">{{ launchLabel }}</strong>
+                  </div>
+                  <div class="mc-risk-row">
+                    <span>Critical Tasks</span>
+                    <strong>{{ criticalTasks.length }} of {{ planTasks.length }}</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      }
+    </main>
+
+    <!-- CONTEXTUAL TASK INSPECTOR (Right Panel on Timeline) -->
+    @if (selectedTask && activeView === 'timeline') {
+      <aside class="mc-inspector" aria-label="Task Inspector">
+        <div class="mc-inspector-head">
+          <div>
+            <span class="mc-kicker">TASK INSPECTOR</span>
+            <h2 class="mc-inspector-title">{{ selectedTask.TaskName }}</h2>
+          </div>
+          <button
+            type="button"
+            class="mc-close-btn"
+            (click)="closeInspector()"
+            aria-label="Close inspector"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div class="mc-inspector-badges">
+          <span class="mc-mini-badge" [class.is-critical]="selectedTask.IsCritical">
+            {{ selectedTask.IsCritical ? 'Critical Path' : 'Non-Critical' }}
+          </span>
+          <span class="mc-mini-badge">
+            {{ selectedTask.Slack }}d float
+          </span>
+        </div>
+
+        <div class="mc-inspector-dates">
+          <div>
+            <span class="mc-label">Start</span>
+            <strong>{{ formatShortDate(selectedTask.StartDate) }}</strong>
+          </div>
+          <div>
+            <span class="mc-label">End</span>
+            <strong>{{ formatShortDate(selectedTask.EndDate) }}</strong>
+          </div>
+        </div>
+
+        <div class="mc-inspector-form">
+          <div class="mc-form-group">
+            <label class="mc-label" for="insp-name">Task Name</label>
+            <input
+              id="insp-name"
+              type="text"
+              class="mc-input"
+              [value]="inspectorName"
+              (input)="inspectorName = $any($event.target).value"
+              [disabled]="simulationActive"
+            />
+          </div>
+
+          <div class="mc-form-group">
+            <label class="mc-label" for="insp-dur">Duration (days)</label>
+            <input
+              id="insp-dur"
+              type="number"
+              min="0"
+              max="365"
+              class="mc-input"
+              [value]="inspectorDuration"
+              (input)="inspectorDuration = +$any($event.target).value"
+              [disabled]="simulationActive"
+            />
+          </div>
+
+          <div class="mc-form-group">
+            <label class="mc-label" for="insp-pred">Dependencies (e.g. 1FS,2FS)</label>
+            <input
+              id="insp-pred"
+              type="text"
+              class="mc-input"
+              [value]="inspectorPredecessor"
+              (input)="inspectorPredecessor = $any($event.target).value"
+              [disabled]="simulationActive"
+            />
+          </div>
+
+          <div class="mc-inspector-actions">
+            <button
+              type="button"
+              class="mc-btn mc-btn-primary mc-btn-sm"
+              (click)="saveInspectorChanges()"
+              [disabled]="simulationActive"
+            >
+              Save Changes
+            </button>
+            <button
+              type="button"
+              class="mc-btn mc-btn-ghost mc-btn-sm"
+              (click)="closeInspector()"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+
+        <div class="mc-inspector-deps">
+          <h3>Dependencies</h3>
+          @if (selectedTaskPredecessors.length) {
+            <div class="mc-dep-group">
+              <span class="mc-dep-label">Predecessors</span>
+              @for (pred of selectedTaskPredecessors; track pred.TaskID) {
+                <button type="button" class="mc-dep-chip" (click)="selectTaskById(pred.TaskID)">
+                  ← {{ pred.TaskName }}
+                </button>
+              }
+            </div>
+          }
+          @if (selectedTaskSuccessors.length) {
+            <div class="mc-dep-group">
+              <span class="mc-dep-label">Successors</span>
+              @for (succ of selectedTaskSuccessors; track succ.TaskID) {
+                <button type="button" class="mc-dep-chip" (click)="selectTaskById(succ.TaskID)">
+                  {{ succ.TaskName }} →
+                </button>
+              }
+            </div>
+          }
+          @if (!selectedTaskPredecessors.length && !selectedTaskSuccessors.length) {
+            <p class="mc-empty-note">No linked dependencies.</p>
+          }
+        </div>
+      </aside>
+    }
+  </div>
+
+  <!-- ACTIVITY DRAWER -->
+  @if (activityDrawerOpen) {
+    <div class="mc-drawer-backdrop" (click)="toggleActivityDrawer()" aria-hidden="true"></div>
+    <aside class="mc-activity-drawer" aria-label="Activity History">
+      <div class="mc-drawer-head">
+        <div>
+          <span class="mc-kicker">PROJECT LOG</span>
+          <h2>Activity Timeline</h2>
+        </div>
+        <button
+          type="button"
+          class="mc-close-btn"
+          (click)="toggleActivityDrawer()"
+          aria-label="Close activity drawer"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div class="mc-drawer-body">
+        @if (activity.length) {
+          <ul class="mc-activity-timeline">
+            @for (entry of activity; track entry.id) {
+              <li class="mc-activity-item">
+                <span
+                  class="mc-activity-dot"
+                  [class.is-scenario]="entry.category === 'scenario'"
+                  [class.is-reset]="entry.category === 'reset'"
+                  [class.is-dependency]="entry.category === 'dependency'"
+                ></span>
+                <div class="mc-activity-content">
+                  <div class="mc-activity-meta">
+                    <span class="mc-activity-time">{{ formatActivityTime(entry.timestamp) }}</span>
+                    @if (entry.taskName) {
+                      <span class="mc-activity-tag">{{ entry.taskName }}</span>
+                    }
+                  </div>
+                  <p class="mc-activity-msg">{{ entry.message }}</p>
+                </div>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="mc-empty-note">
+            No recorded events yet. Edit a task or run a scenario simulation to see activity here.
+          </p>
+        }
+      </div>
+    </aside>
+  }
+
+  <!-- BOTTOM STATUS BAR -->
+  <footer class="mc-statusbar">
+    <span>{{ storageMessage }}</span>
+    <span>{{ planTasks.length }} tasks · {{ criticalTasks.length }} critical · Launch {{ launchLabel }}</span>
+  </footer>
+
+  <!-- TOAST NOTIFICATION -->
+  @if (toastMessage) {
+    <div class="mc-toast" role="status" aria-live="polite">
+      {{ toastMessage }}
+    </div>
+  }
+</div>
